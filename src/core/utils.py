@@ -29,40 +29,43 @@ class DatabricksAPIError(Exception):
         super().__init__(self.message)
 
 
+REQUEST_TIMEOUT_SECONDS = 30
+
+
 def make_api_request(
     method: str,
     endpoint: str,
     data: Optional[Dict[str, Any]] = None,
     params: Optional[Dict[str, Any]] = None,
     files: Optional[Dict[str, Any]] = None,
+    timeout: int = REQUEST_TIMEOUT_SECONDS,
 ) -> Dict[str, Any]:
     """
     Make a request to the Databricks API.
-    
+
     Args:
         method: HTTP method ("GET", "POST", "PUT", "DELETE")
         endpoint: API endpoint path
         data: Request body data
         params: Query parameters
         files: Files to upload
-        
+        timeout: Request timeout in seconds
+
     Returns:
         Response data as a dictionary
-        
+
     Raises:
         DatabricksAPIError: If the API request fails
     """
     url = get_databricks_api_url(endpoint)
     headers = get_api_headers()
-    
+
     try:
-        # Log the request (omit sensitive information)
-        safe_data = "**REDACTED**" if data else None
-        logger.debug(f"API Request: {method} {url} Params: {params} Data: {safe_data}")
-        
+        logger.debug(f"API Request: {method} {url} Params: {params} Data: **REDACTED**")
+
         # Convert data to JSON string if provided
         json_data = json.dumps(data) if data and not files else data
-        
+
         # Make the request
         response = requests.request(
             method=method,
@@ -71,35 +74,34 @@ def make_api_request(
             params=params,
             data=json_data if not files else data,
             files=files,
+            timeout=timeout,
+            verify=True,
         )
-        
+
         # Check for HTTP errors
         response.raise_for_status()
-        
+
         # Parse response
         if response.content:
             return response.json()
         return {}
-        
+
     except RequestException as e:
         # Handle request exceptions
         status_code = getattr(e.response, "status_code", None) if hasattr(e, "response") else None
-        error_msg = f"API request failed: {str(e)}"
-        
-        # Try to extract error details from response
+
+        # Sanitize error message — avoid leaking internal details
         error_response = None
         if hasattr(e, "response") and e.response is not None:
             try:
                 error_response = e.response.json()
-                error_msg = f"{error_msg} - {error_response.get('error', '')}"
             except ValueError:
-                error_response = e.response.text
-        
-        # Log the error
-        logger.error(f"API Error: {error_msg}", exc_info=True)
-        
-        # Raise custom exception
-        raise DatabricksAPIError(error_msg, status_code, error_response) from e
+                error_response = None
+
+        safe_msg = f"Databricks API request to {endpoint} failed (status={status_code})"
+        logger.error(f"API Error: {safe_msg} — {str(e)}", exc_info=True)
+
+        raise DatabricksAPIError(safe_msg, status_code, error_response) from e
 
 
 def format_response(

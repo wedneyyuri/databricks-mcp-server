@@ -38,7 +38,7 @@ class DatabricksMCPServer(FastMCP):
                          version="1.0.0", 
                          instructions="Use this server to manage Databricks resources")
         logger.info("Initializing Databricks MCP server")
-        logger.info(f"Databricks host: {settings.DATABRICKS_HOST}")
+        logger.info("Databricks MCP server configured successfully")
         
         # Register tools
         self._register_tools()
@@ -202,7 +202,7 @@ class DatabricksMCPServer(FastMCP):
                 catalog = params.get("catalog")
                 schema = params.get("schema")
                 
-                result = await sql.execute_sql(statement, warehouse_id, catalog, schema)
+                result = await sql.execute_statement(statement, warehouse_id, catalog, schema)
                 return [{"text": json.dumps(result)}]
             except Exception as e:
                 logger.error(f"Error executing SQL: {str(e)}")
